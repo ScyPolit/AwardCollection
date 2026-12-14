@@ -11,7 +11,7 @@ const slide=ref<any>(),size=ref(1000)
 const app=createApp({render:()=>slide.value?h(ThumbnailSlide,{slide:slide.value,size:size.value}):null})
 app.use(createPinia());app.mount('#app')
 let fontCoverage=new Map<string,Set<number>>()
-let original:Array<{el:HTMLElement;html:string;id:string;autoFit:boolean;tokens:string[]}>=[]
+let original:Array<{el:HTMLElement;html:string;fontSize:string;id:string;autoFit:boolean;tokens:string[]}>=[]
 let preflightCache=new Map<string,Set<string>>()
 function replaceTokens(el:HTMLElement,values:Record<string,string>){
   const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),nodes:Text[]=[]
@@ -26,6 +26,7 @@ function replaceTokens(el:HTMLElement,values:Record<string,string>){
   }
 }
 (window as any).certLoad=async(payload:any)=>{
+  for(const item of original){item.el.style.fontSize=item.fontSize;item.el.innerHTML=item.html}
   registerFonts(payload.fonts)
   fontCoverage=new Map(payload.fonts.map((f:any)=>[f.family,new Set<number>(f.coverage||[])]))
   const canvas=payload.canvas,doc=canvas.presentation,store=useSlidesStore()
@@ -45,14 +46,14 @@ function replaceTokens(el:HTMLElement,values:Record<string,string>){
   for(const el of document.querySelectorAll<HTMLElement>('[style]'))if(/AC_/.test(el.style.fontFamily))el.style.fontFamily+=', AC_hei'
   original=[]
   for(const element of slide.value.elements){
-    for(const el of document.querySelectorAll<HTMLElement>(`.base-element-${CSS.escape(element.id)} .ProseMirror-static, .base-element-${CSS.escape(element.id)} .cell-text`))original.push({el,html:el.innerHTML,id:element.id,autoFit:element.awardAutoFit!==false,tokens:[...new Set([...el.textContent?.matchAll(/\{\{([a-z_]+)\}\}/g)||[]].map(match=>match[1]))]})
+    for(const el of document.querySelectorAll<HTMLElement>(`.base-element-${CSS.escape(element.id)} .ProseMirror-static, .base-element-${CSS.escape(element.id)} .cell-text`))original.push({el,html:el.innerHTML,fontSize:el.style.fontSize,id:element.id,autoFit:element.awardAutoFit!==false,tokens:[...new Set([...el.textContent?.matchAll(/\{\{([a-z_]+)\}\}/g)||[]].map(match=>match[1]))]})
   }
   ;(window as any).__CERT_APP_READY__=true
 }
 (window as any).certFill=async(values:Record<string,string>,preflight=false)=>{
   const keys=preflight?new Map(original.map(item=>[item,JSON.stringify(item.tokens.map(key=>[key,values[key]]))])):new Map()
   const targets=preflight?original.filter(item=>!preflightCache.get(item.id+'|'+item.html)?.has(keys.get(item)!)):original
-  for(const item of targets){item.el.innerHTML=item.html;replaceTokens(item.el,values)}
+  for(const item of targets){item.el.style.fontSize=item.fontSize;item.el.innerHTML=item.html;replaceTokens(item.el,values)}
   await document.fonts.ready
   for(const item of targets){
     const walker=document.createTreeWalker(item.el,NodeFilter.SHOW_TEXT);let node:Node|null
@@ -69,8 +70,9 @@ function replaceTokens(el:HTMLElement,values:Record<string,string>){
     const nodes=[item.el,...item.el.querySelectorAll<HTMLElement>('[style]')]
     const sizes=nodes.map(el=>parseFloat(getComputedStyle(el).fontSize)||16)
     let factor=1
-    while(item.el.scrollHeight>available+1&&item.autoFit&&Math.min(...sizes)*factor>6){factor-=.03;nodes.forEach((el,i)=>el.style.fontSize=Math.max(6,sizes[i]*factor)+'px')}
-    if(item.el.scrollHeight>available+1||item.el.scrollWidth>element.width-inset[1]-inset[3]+1)throw Error(`字段文本超出文本框：${element.name||element.id}，请扩大文本框或减小字号`)
+    const overflows=()=>item.el.scrollHeight>available+1||item.el.scrollWidth>element.width-inset[1]-inset[3]+1
+    while(overflows()&&item.autoFit&&Math.min(...sizes)*factor>6){factor-=.03;nodes.forEach((el,i)=>el.style.fontSize=Math.max(6,sizes[i]*factor)+'px')}
+    if(overflows())throw Error(`字段文本超出文本框：${element.name||element.id}，请扩大文本框或减小字号`)
   }
   if(preflight)for(const item of targets){const key=item.id+'|'+item.html,cache=preflightCache.get(key)||new Set<string>();if(cache.size<10000)cache.add(keys.get(item)!);preflightCache.set(key,cache)}
   return true
