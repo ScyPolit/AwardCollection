@@ -43,6 +43,7 @@ services:
       SIGNING_KEY_PASSWORD: ${SIGNING_KEY_PASSWORD}
       CERTIFICATE_FONT: ${CERTIFICATE_FONT:-/srv/media/fonts/wqy-zenhei.ttc}
       DJANGO_SETTINGS_MODULE: config.settings
+      INITIAL_ASSETS_ENABLED: ${INITIAL_ASSETS_ENABLED:-true}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
       APP_BUILD_VERSION: ${APP_BUILD_VERSION:-development}
       MEDIA_ROOT: /srv/media
@@ -77,6 +78,7 @@ services:
       SIGNING_KEY_PASSWORD: ${SIGNING_KEY_PASSWORD}
       CERTIFICATE_FONT: ${CERTIFICATE_FONT:-/srv/media/fonts/wqy-zenhei.ttc}
       DJANGO_SETTINGS_MODULE: config.settings
+      INITIAL_ASSETS_ENABLED: ${INITIAL_ASSETS_ENABLED:-true}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
       APP_BUILD_VERSION: ${APP_BUILD_VERSION:-development}
       MEDIA_ROOT: /srv/media

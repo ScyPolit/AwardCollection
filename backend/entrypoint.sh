@@ -7,5 +7,6 @@ if [ "$(id -u)" = "0" ]; then
 fi
 python manage.py migrate --noinput
 python manage.py cache_builtin_fonts
+python manage.py seed_initial_assets --if-available
 python manage.py collectstatic --noinput >/dev/null
 exec "$@"

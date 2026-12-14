@@ -14,6 +14,7 @@ COPY tools/prepare_fonts.py ./tools/prepare_fonts.py
 RUN python tools/prepare_fonts.py && rm -rf /testTemp/font-downloads
 COPY config ./config
 COPY awards ./awards
+COPY initial-assets ./initial-assets
 COPY manage.py entrypoint.sh ./
 RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 RUN mkdir -p /app/staticfiles && chown -R award:award /app/staticfiles

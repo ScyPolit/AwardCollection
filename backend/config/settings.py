@@ -80,6 +80,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", BASE_DIR.parent / "testTemp" / "development" / "media"))
 DATA_UPLOAD_MAX_MEMORY_SIZE = 32 * 1024 * 1024
 BACKUP_ROOT = Path(os.getenv("BACKUP_ROOT", BASE_DIR / "backups"))
+INITIAL_ASSETS_ENABLED = os.getenv("INITIAL_ASSETS_ENABLED", "false").lower() == "true"
+INITIAL_ASSETS_DIR = Path(os.getenv("INITIAL_ASSETS_DIR", BASE_DIR / "initial-assets/private"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
