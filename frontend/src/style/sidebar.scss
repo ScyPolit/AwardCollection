@@ -12,7 +12,7 @@
     }
   }
 
-  /* 修复 windows 下双滚动条问题 https://github.com/pure-admin/vue-pure-admin/pull/936#issuecomment-1968125992 */
+  /* 避免 Windows 下出现双滚动条 */
   .el-popper.pure-scrollbar {
     overflow: hidden;
   }

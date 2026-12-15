@@ -31,6 +31,7 @@
 </template>
 
 <script lang="ts" setup>
+import { AUDIENCE_SYNC_CHANNEL } from './audience'
 import { onMounted, onUnmounted, nextTick, ref } from 'vue'
 import type { Slide } from '@/types/slides'
 import { useSlidesStore } from '@/store'
@@ -53,7 +54,7 @@ const laserPenX = ref(0)
 const laserPenY = ref(0)
 
 // 建立接收频道，向主窗口请求当前状态，并处理同步指令
-const syncChannel = new BroadcastChannel('pptist-audience-sync')
+const syncChannel = new BroadcastChannel(AUDIENCE_SYNC_CHANNEL)
 
 onMounted(() => {
   syncChannel.postMessage({ type: 'REQUEST_STATE' })

@@ -17,7 +17,7 @@ from django.db.models import Q
 from . import models as m
 
 VERSION = 1
-BASE_MODELS = (m.Department, m.Template, m.TemplateVersion, m.Seal, m.SealVersion, m.CertificateFont, m.SystemSetting, m.CertificateSequence)
+BASE_MODELS = (m.Department, m.Template, m.TemplateVersion, m.Seal, m.SealVersion, m.CertificateFont, m.SystemSetting, m.CertificateSequence, m.NumberRule)
 BUSINESS_MODELS = (m.RevocationDecision, m.RevocationRequest, m.Certificate, m.GenerationTask,
                    m.ApprovalDecision, m.ApprovalDepartment, m.TeamAward, m.PreparedFile,
                    m.BatchVersion, m.AwardBatch, m.Competition, m.Notification,
@@ -58,8 +58,9 @@ def seed_records(root_id):
     seal_versions = list(m.SealVersion.objects.filter(seal__in=seals).order_by("pk"))
     fonts = list(m.CertificateFont.objects.filter(deleted_at__isnull=True).order_by("pk"))
     dep_ids = {obj.department_id for obj in templates + seals}
+    dep_ids.update(m.NumberRule.objects.exclude(department=None).values_list("department_id", flat=True))
     departments = m.Department.objects.filter(Q(deleted_at__isnull=True) | Q(pk__in=dep_ids)).order_by("pk")
-    records = json.loads(serializers.serialize("json", [root, *departments, *templates, *versions, *seals, *seal_versions, *fonts, *m.SystemSetting.objects.order_by("pk"), *m.CertificateSequence.objects.order_by("pk")]))
+    records = json.loads(serializers.serialize("json", [root, *departments, *templates, *versions, *seals, *seal_versions, *fonts, *m.SystemSetting.objects.order_by("pk"), *m.CertificateSequence.objects.order_by("pk"), *m.NumberRule.objects.order_by("pk")]))
     for record in records:
         fields = record["fields"]
         if record["model"] == root._meta.label_lower:
@@ -215,8 +216,17 @@ def import_seed(bundle, checksum):
     try:
         with transaction.atomic():
             # Only a fresh database can receive account hashes and explicit primary keys.
-            if get_user_model().objects.exists() or any(model.objects.exists() for model in (*BASE_MODELS, *BUSINESS_MODELS)):
+            starters = m.NumberRule.objects.filter(
+                name__in=["全校通用规则", "校赛标准规则", "部门专属规则", "奖项分类规则"],
+                version="1.0", status="published", department=None,
+            )
+            if (get_user_model().objects.exists()
+                    or m.NumberRule.objects.exclude(pk__in=starters.values("pk")).exists()
+                    or any(model.objects.exists() for model in (*BASE_MODELS, *BUSINESS_MODELS) if model != m.NumberRule)):
                 raise CommandError("只能导入到已迁移且没有账号、素材或业务的全新数据库")
+            if any(record["model"] == "awards.numberrule" for record in records):
+                # A freshly migrated database already has the four starter rules.
+                starters.delete()
             with zipfile.ZipFile(bundle) as archive:
                 for name, info in manifest["files"].items():
                     path = media_path(name)

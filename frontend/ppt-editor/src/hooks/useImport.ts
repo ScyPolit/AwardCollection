@@ -361,7 +361,7 @@ export default () => {
     reader.readAsText(file)
   }
 
-  // 导入pptist文件
+  // 导入模板源文件
   const importSpecificFile = (files: FileList | File[], cover = false) => {
     const file = files[0]
 

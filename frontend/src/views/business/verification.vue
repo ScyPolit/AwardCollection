@@ -44,7 +44,7 @@ async function query() {
             v-model="number"
             maxlength="40"
             clearable
-            placeholder="例如 2026AC00000001"
+            placeholder="例如 2026USTH00000001"
             size="large"
         /></el-form-item>
         <el-button

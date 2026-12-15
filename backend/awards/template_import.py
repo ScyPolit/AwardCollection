@@ -9,6 +9,7 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from PIL import Image
+from .template_format import PRESENTATION_ENGINE, TEMPLATE_EXTENSION
 
 MAX_FILE = 16 * 1024 * 1024
 
@@ -82,16 +83,16 @@ def import_file(uploaded):
             "filename": "template.pptx",
             "content": base64.b64encode(content).decode(),
         }
-    if suffix in {".json", ".pptist"}:
+    if suffix in {".json", TEMPLATE_EXTENSION}:
         if suffix == ".json":
             try:
                 value = json.loads(content)
                 from .presentation import validate_presentation
 
-                if value.get("engine") == "pptist":
+                if value.get("engine") == PRESENTATION_ENGINE:
                     return {"canvas": validate_presentation(value)}
                 if not isinstance(value.get("slides"), list):
-                    raise ValueError("JSON需要包含PPTist页面数据")
+                    raise ValueError("JSON 文件需要包含模板页面数据")
             except (UnicodeError, json.JSONDecodeError, AttributeError) as exc:
                 raise ValueError("JSON文件无效") from exc
         return {
@@ -141,7 +142,7 @@ def import_file(uploaded):
         except (OSError, Image.DecompressionBombError) as exc:
             raise ValueError("图片无法读取") from exc
     else:
-        raise ValueError("支持 PPT、PPTX、ODP、PDF、PNG/JPG、PPTist及JSON")
+        raise ValueError("支持 PPT、PPTX、ODP、PDF、PNG/JPG、模板源文件及 JSON")
     width, height = sizes[0]
     slides = [
         {
@@ -162,7 +163,7 @@ def import_file(uploaded):
     return {
         "canvas": validate_presentation(
             {
-                "engine": "pptist",
+                "engine": PRESENTATION_ENGINE,
                 "page": {"width": width, "height": height},
                 "slideIndex": 0,
                 "presentation": {

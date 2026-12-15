@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="540" viewBox="0 0 1280 540" fill="none" role="img" aria-labelledby="title desc">
   <title id="title">AwardCollection · 让每一份荣誉，有据可查。</title>
-  <desc id="desc">Open-source campus certificate workflow: design, import, approve, sign and issue. A blue and gold certificate illustration on a midnight-blue background.</desc>
+  <desc id="desc">Campus certificate design, approval and issuance. A blue and gold certificate illustration on a midnight-blue background.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="540" gradientUnits="userSpaceOnUse"><stop stop-color="#101E3A"/><stop offset=".55" stop-color="#102B53"/><stop offset="1" stop-color="#0B1930"/></linearGradient>
     <linearGradient id="shine" x1="550" y1="0" x2="1170" y2="540" gradientUnits="userSpaceOnUse"><stop stop-color="#2563EB" stop-opacity="0"/><stop offset=".6" stop-color="#38BDF8" stop-opacity=".13"/><stop offset="1" stop-color="#2563EB" stop-opacity="0"/></linearGradient>
@@ -22,7 +22,7 @@
   <text x="138" y="100" fill="#F5F8FF" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="39" font-weight="750" letter-spacing="-1.5">AwardCollection</text>
   <rect x="56" y="157" width="233" height="29" rx="14.5" fill="#1D436C" stroke="#4A7CAC" stroke-opacity=".45"/>
   <circle cx="72" cy="171.5" r="3.5" fill="#65D7BB"/>
-  <text x="84" y="177" fill="#BFE1F9" font-family="Segoe UI,Arial,sans-serif" font-size="12" letter-spacing="1.7">OPEN SOURCE · SELF HOSTED</text>
+  <text x="84" y="177" fill="#BFE1F9" font-family="Segoe UI,Arial,sans-serif" font-size="12" letter-spacing="1.7">CAMPUS · SELF HOSTED</text>
   <text x="56" y="252" fill="#FFF" font-family="Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif" font-size="43" font-weight="700">让每一份荣誉，</text>
   <text x="56" y="310" fill="#9CCBFF" font-family="Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif" font-size="43" font-weight="700">有据可查。</text>
   <text x="58" y="355" fill="#ACBED6" font-family="Microsoft YaHei,PingFang SC,sans-serif" font-size="17">从获奖名单到电子证书，一套完整的校赛工作流。</text>

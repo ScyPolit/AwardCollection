@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from .models import PreparedFile, BatchVersion, TemplateVersion, Certificate, Notification, AuditEvent
 from .scopes import accessible_batches, accessible_versions, accessible_templates
 from .integrity import file_digest
+from .template_format import PRESENTATION_ENGINE
 from .downloads import disk_response
 
 KINDS = {"batch_zip", "batch_preview", "batch_thumbnail", "template_thumbnail"}
@@ -74,10 +75,17 @@ def key_for(kind, version_id=None, template_version_id=None):
     if kind == "batch_zip":
         stamp = archive_stamp(version_id)
     elif kind in ("batch_preview", "batch_thumbnail"):
-        version = BatchVersion.objects.only("integrity_hmac", "updated_at").get(pk=version_id)
-        stamp = f"{settings.BUILD_VERSION}:{version.updated_at}:{version.integrity_hmac}"
+        version = BatchVersion.objects.select_related("batch__competition").defer("snapshot").get(pk=version_id)
+        stamp = f"number-v1:{settings.BUILD_VERSION}:{version.updated_at}:{version.integrity_hmac}"
+        if not version.integrity_hmac:
+            competition = version.batch.competition
+            stamp += f":{competition.updated_at}:{timezone.localdate()}"
+            if competition.number_rule_id:
+                stamp += f":{competition.number_rule.updated_at}"
+            if competition.number_department_id:
+                stamp += f":{competition.number_department.code}"
     else:
-        stamp = settings.BUILD_VERSION
+        stamp = f"number-v1:{settings.BUILD_VERSION}"
     return hashlib.sha256(f"{kind}:{version_id}:{template_version_id}:{stamp}".encode()).hexdigest()
 
 
@@ -207,7 +215,7 @@ def build_zip(asset, target):
     progress(asset, 0, total)
     # PDF and PNG are compressed already. Stored ZIP avoids recompression and CPU spikes.
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as bundle:
-        for index, row in enumerate(rows.values("number", "pdf", "image", "pdf_sha256", "image_sha256").iterator(chunk_size=16), 1):
+        for index, row in enumerate(rows.values("number", "download_stem", "pdf", "image", "pdf_sha256", "image_sha256").iterator(chunk_size=16), 1):
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", row["number"]):
                 raise ValueError("证书编号无效")
             for fmt, field, digest_field in [("pdf", "pdf", "pdf_sha256"), ("png", "image", "image_sha256")]:
@@ -217,7 +225,10 @@ def build_zip(asset, target):
                 if not row[field] or not path.is_relative_to((Path(settings.MEDIA_ROOT)/"protected"/"certificates").resolve()):
                     raise ValueError("证书文件路径无效")
                 digest = hashlib.sha256()
-                with path.open("rb") as source, bundle.open(f"{row['number']}.{fmt}", "w", force_zip64=True) as output:
+                stem = row["download_stem"] or row["number"]
+                if "/" in stem or "\\" in stem or "\x00" in stem or stem in (".", ".."):
+                    raise ValueError("证书下载名称无效")
+                with path.open("rb") as source, bundle.open(f"{stem}.{fmt}", "w", force_zip64=True) as output:
                     while chunk := source.read(256 * 1024):
                         digest.update(chunk)
                         output.write(chunk)
@@ -238,7 +249,8 @@ def render_preview_job(kind, canvas, values, seals, fonts, target):
     try:
         with resolved_font_files(fonts):
             buffer = io.BytesIO()
-            render_unsigned(SimpleNamespace(**values), "2026AC00000000", buffer, template=canvas, seals=seals)
+            number = values.pop("sample_number", f"{timezone.localdate().year}USTH00000001")
+            render_unsigned(SimpleNamespace(**values), number, buffer, template=canvas, seals=seals)
             if kind == "batch_preview":
                 Path(target).write_bytes(buffer.getbuffer())
             else:
@@ -258,6 +270,9 @@ def build_preview(asset, target):
         award = version.awards.order_by("source_row").values("members", "team_name", "award_name", "work_name", "category", "teachers").first()
         if not award:
             raise ValueError("名单为空")
+        from .numbering import for_version, numbers
+        config = for_version(version)
+        award["sample_number"] = config.get("sample") or numbers(config, [(1, award["award_name"])])[1]
         award.update(competition_name=version.snapshot.get("competition", {}).get("name", version.batch.competition.name), issue_date=version.snapshot.get("issue_date", ""))
         canvas = version.snapshot.get("template") or version.template_version.canvas
         seals = [{"department_id": r.department_id, "image": r.seal_version.image.path} for r in version.required_departments.select_related("seal_version") if r.seal_version_id]
@@ -266,7 +281,7 @@ def build_preview(asset, target):
         award = {"team_name": "示例团队", "members": ["张三", "李四"], "award_name": "一等奖", "work_name": "示例作品", "category": "创新类", "teachers": ["王老师"], "competition_name": "校园创新竞赛", "issue_date": "2026年"}
         seals = []
     font_ids = {"hei"} | ({layer.get("fontFamily", "hei") for layer in canvas.get("layers", []) if layer.get("type") == "text"})
-    if canvas.get("engine") == "pptist":
+    if canvas.get("engine") == PRESENTATION_ENGINE:
         font_ids |= presentation_fonts(canvas)
     fonts = {key: str(font_file(key)) for key in font_ids}
     from .render_jobs import setup_django

@@ -1,4 +1,3 @@
-<!-- Cards reuse PPTist's Templates / ThumbnailSlide component structure. -->
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { storeToRefs } from "pinia";

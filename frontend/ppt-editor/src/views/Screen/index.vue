@@ -1,5 +1,5 @@
 <template>
-  <div class="pptist-screen">
+  <div class="certificate-screen">
     <AudienceView v-if="isAudienceMode" />
     <BaseView :changeViewMode="changeViewMode" v-else-if="viewMode === 'base'" />
     <PresenterView :changeViewMode="changeViewMode" v-else-if="viewMode === 'presenter'" />
@@ -7,6 +7,7 @@
 </template>
 
 <script lang="ts" setup>
+import { AUDIENCE_SYNC_CHANNEL } from './audience'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { KEYS } from '@/configs/hotkey'
 import useScreening from '@/hooks/useScreening'
@@ -25,7 +26,7 @@ const changeViewMode = (mode: 'base' | 'presenter') => {
 
 const { exitScreening: _exitScreening } = useScreening()
 
-const syncChannel = !isAudienceMode ? new BroadcastChannel('pptist-audience-sync') : null
+const syncChannel = !isAudienceMode ? new BroadcastChannel(AUDIENCE_SYNC_CHANNEL) : null
 
 const exitScreening = () => {
   syncChannel?.postMessage({ type: 'EXIT' })
@@ -48,7 +49,7 @@ onUnmounted(() => {
 </script>
 
 <style lang="scss" scoped>
-.pptist-screen {
+.certificate-screen {
   width: 100%;
   height: 100%;
 }

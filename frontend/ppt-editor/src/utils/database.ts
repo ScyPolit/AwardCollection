@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { databaseId } from '@/store/main'
 import type { Slide } from '@/types/slides'
-import { LOCALSTORAGE_KEY_DISCARDED_DB } from '@/configs/storage'
+import { LOCALSTORAGE_KEY_DISCARDED_DB, SNAPSHOT_DATABASE_PREFIX } from '@/configs/storage'
 
 export interface writingBoardImg {
   id: string
@@ -13,8 +13,6 @@ export interface Snapshot {
   index: number
   slides: Slide[]
 }
-
-const databaseNamePrefix = 'PPTist'
 
 // 删除失效/过期的数据库
 // 应用关闭时（关闭或刷新浏览器），会将其数据库ID记录在 localStorage 中，表示该ID指向的数据库已失效
@@ -28,10 +26,10 @@ export const deleteDiscardedDB = async () => {
 
   const databaseNames = await Dexie.getDatabaseNames()
   const discardedDBNames = databaseNames.filter(name => {
-    if (name.indexOf(databaseNamePrefix) === -1) return false
+    if (!name.startsWith(SNAPSHOT_DATABASE_PREFIX + '_')) return false
 
-    const [prefix, id, time] = name.split('_')
-    if (prefix !== databaseNamePrefix || !id || !time) return true
+    const [, id, time] = name.split('_')
+    if (!id || !time) return true
     if (localStorageDiscardedDBList.includes(id)) return true
     if (now - (+time) >= 1000 * 60 * 60 * 12) return true
 
@@ -42,7 +40,7 @@ export const deleteDiscardedDB = async () => {
   localStorage.removeItem(LOCALSTORAGE_KEY_DISCARDED_DB)
 }
 
-const db = new Dexie(`${databaseNamePrefix}_${databaseId}_${new Date().getTime()}`) as Dexie & {
+const db = new Dexie(`${SNAPSHOT_DATABASE_PREFIX}_${databaseId}_${new Date().getTime()}`) as Dexie & {
   snapshots: EntityTable<Snapshot, 'id'>,
   writingBoardImgs: EntityTable<writingBoardImg, 'id'>,
 }

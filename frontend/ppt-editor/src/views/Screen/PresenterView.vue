@@ -81,6 +81,7 @@
 import { computed, nextTick, ref, watch, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useSlidesStore } from '@/store'
+import { AUDIENCE_WINDOW } from './audience'
 import type { ContextmenuItem } from '@/components/Contextmenu/types'
 import { enterFullscreen } from '@/utils/fullscreen'
 import { parseText2Paragraphs } from '@/utils/textParser'
@@ -133,7 +134,7 @@ const currentSlideRemark = computed(() => {
 
 const openAudienceView = () => {
   manualExitFullscreen()
-  window.open(`${location.origin}${location.pathname}?mode=audience`, 'pptist-audience', 'popup')
+  window.open(`${location.origin}${location.pathname}?mode=audience`, AUDIENCE_WINDOW, 'popup')
 }
 
 const exitScreening = () => {

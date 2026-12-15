@@ -1,5 +1,3 @@
-// Fork https://github.com/LingDong-/hfmath 并进行大量扩展
-
 import { HERSHEY } from './hershey'
 import { SYMB, asciiMap } from './symbols'
 import { stretch } from './stretch'

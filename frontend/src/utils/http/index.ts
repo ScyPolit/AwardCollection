@@ -4,10 +4,10 @@ import Axios, {
   type CustomParamsSerializer
 } from "axios";
 import type {
-  PureHttpError,
+  HttpClientError,
   RequestMethods,
-  PureHttpResponse,
-  PureHttpRequestConfig
+  HttpClientResponse,
+  HttpClientRequestConfig
 } from "./types.d";
 import { stringify } from "qs";
 import { getToken, formatToken } from "@/utils/auth";
@@ -27,13 +27,13 @@ const defaultConfig: AxiosRequestConfig = {
     "Content-Type": "application/json",
     "X-Requested-With": "XMLHttpRequest"
   },
-  // 数组格式参数序列化（https://github.com/axios/axios/issues/5142）
+  // 序列化数组查询参数
   paramsSerializer: {
     serialize: stringify as unknown as CustomParamsSerializer
   }
 };
 
-class PureHttp {
+class HttpClient {
   constructor() {
     this.httpInterceptorsRequest();
     this.httpInterceptorsResponse();
@@ -46,15 +46,15 @@ class PureHttp {
   private static isRefreshing = false;
 
   /** 初始化配置对象 */
-  private static initConfig: PureHttpRequestConfig = {};
+  private static initConfig: HttpClientRequestConfig = {};
 
   /** 保存当前`Axios`实例对象 */
   private static axiosInstance: AxiosInstance = Axios.create(defaultConfig);
 
   /** 重连原始请求 */
-  private static retryOriginalRequest(config: PureHttpRequestConfig) {
+  private static retryOriginalRequest(config: HttpClientRequestConfig) {
     return new Promise(resolve => {
-      PureHttp.requests.push((token: string) => {
+      HttpClient.requests.push((token: string) => {
         config.headers["Authorization"] = formatToken(token);
         resolve(config);
       });
@@ -63,8 +63,8 @@ class PureHttp {
 
   /** 请求拦截 */
   private httpInterceptorsRequest(): void {
-    PureHttp.axiosInstance.interceptors.request.use(
-      async (config: PureHttpRequestConfig): Promise<any> => {
+    HttpClient.axiosInstance.interceptors.request.use(
+      async (config: HttpClientRequestConfig): Promise<any> => {
         const csrfToken = Cookies.get("csrftoken");
         if (csrfToken) config.headers["X-CSRFToken"] = csrfToken;
         // 优先判断post/get等方法是否传入回调，否则执行初始化设置等回调
@@ -72,8 +72,8 @@ class PureHttp {
           config.beforeRequestCallback(config);
           return config;
         }
-        if (PureHttp.initConfig.beforeRequestCallback) {
-          PureHttp.initConfig.beforeRequestCallback(config);
+        if (HttpClient.initConfig.beforeRequestCallback) {
+          HttpClient.initConfig.beforeRequestCallback(config);
           return config;
         }
         // Django uses a same-origin session cookie. No JWT refresh endpoint exists.
@@ -87,22 +87,22 @@ class PureHttp {
 
   /** 响应拦截 */
   private httpInterceptorsResponse(): void {
-    const instance = PureHttp.axiosInstance;
+    const instance = HttpClient.axiosInstance;
     instance.interceptors.response.use(
-      (response: PureHttpResponse) => {
+      (response: HttpClientResponse) => {
         const $config = response.config;
         // 优先判断post/get等方法是否传入回调，否则执行初始化设置等回调
         if (typeof $config.beforeResponseCallback === "function") {
           $config.beforeResponseCallback(response);
           return response.data;
         }
-        if (PureHttp.initConfig.beforeResponseCallback) {
-          PureHttp.initConfig.beforeResponseCallback(response);
+        if (HttpClient.initConfig.beforeResponseCallback) {
+          HttpClient.initConfig.beforeResponseCallback(response);
           return response.data;
         }
         return response.data;
       },
-      (error: PureHttpError) => {
+      (error: HttpClientError) => {
         const $error = error;
         if (
           ($error as any).response?.status === 403 &&
@@ -136,18 +136,18 @@ class PureHttp {
     method: RequestMethods,
     url: string,
     param?: AxiosRequestConfig,
-    axiosConfig?: PureHttpRequestConfig
+    axiosConfig?: HttpClientRequestConfig
   ): Promise<T> {
     const config = {
       method,
       url,
       ...param,
       ...axiosConfig
-    } as PureHttpRequestConfig;
+    } as HttpClientRequestConfig;
 
     // 单独处理自定义请求/响应回调
     return new Promise((resolve, reject) => {
-      PureHttp.axiosInstance
+      HttpClient.axiosInstance
         .request(config)
         .then((response: undefined) => {
           resolve(response);
@@ -162,7 +162,7 @@ class PureHttp {
   public post<T, P>(
     url: string,
     params?: AxiosRequestConfig<P>,
-    config?: PureHttpRequestConfig
+    config?: HttpClientRequestConfig
   ): Promise<T> {
     return this.request<T>("post", url, params, config);
   }
@@ -171,10 +171,10 @@ class PureHttp {
   public get<T, P>(
     url: string,
     params?: AxiosRequestConfig<P>,
-    config?: PureHttpRequestConfig
+    config?: HttpClientRequestConfig
   ): Promise<T> {
     return this.request<T>("get", url, params, config);
   }
 }
 
-export const http = new PureHttp();
+export const http = new HttpClient();

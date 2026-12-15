@@ -6,8 +6,7 @@ import { KEYS } from '@/configs/hotkey'
 import { ANIMATION_CLASS_PREFIX } from '@/configs/animation'
 import message from '@/utils/message'
 import type { Slide } from '@/types/slides'
-
-const AUDIENCE_SYNC_CHANNEL = 'pptist-audience-sync'
+import { AUDIENCE_SYNC_CHANNEL } from '../audience'
 
 type SyncMessage =
   | { type: 'EXEC_NEXT' }

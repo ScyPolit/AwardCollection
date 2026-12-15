@@ -1,4 +1,4 @@
-"""Render the actual pinned PPTist slide in isolated Chromium, then sign its PDF."""
+"""Render the selected certificate page in isolated Chromium, then sign its PDF."""
 
 import base64
 import hashlib

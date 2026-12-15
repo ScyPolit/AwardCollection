@@ -310,6 +310,19 @@ watch(
           <el-descriptions-item label="输出格式">{{
             data.configuration.output_formats.join(" + ").toUpperCase()
           }}</el-descriptions-item>
+          <el-descriptions-item
+            v-if="data.configuration.numbering?.name"
+            label="编号规则"
+            :span="3"
+          >
+            {{ data.configuration.numbering.name }}
+            <span v-if="data.configuration.numbering.version"
+              >V{{ data.configuration.numbering.version }}</span
+            >
+            <span v-if="data.configuration.numbering.sample">
+              · 示例 {{ data.configuration.numbering.sample }}</span
+            >
+          </el-descriptions-item>
         </el-descriptions>
         <section class="progress-panel">
           <strong>部门会签 {{ approved }} / {{ total }}</strong

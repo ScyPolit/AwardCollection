@@ -24,6 +24,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
 from .fonts import layout_text, resolved_font_files
+from .template_format import PRESENTATION_ENGINE
 
 
 KEY_PASSWORD = os.getenv("SIGNING_KEY_PASSWORD", "local-test-only-change-before-deploy").encode()
@@ -210,7 +211,7 @@ def _draw_shape_layer(c, layer, page_height):
 
 
 def render_unsigned(award, number, output, template=None, seals=None):
-    if template and template.get('engine')=='pptist':
+    if template and template.get('engine') == PRESENTATION_ENGINE:
         from .ppt_renderer import renderer, award_values
         renderer().render(template,seals,award_values(award,number),output)
         return

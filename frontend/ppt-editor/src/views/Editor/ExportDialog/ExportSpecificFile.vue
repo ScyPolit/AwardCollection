@@ -1,5 +1,5 @@
 <template>
-  <div class="export-pptist-dialog">
+  <div class="export-template-dialog">
     <div class="configs">
       <div class="row">
         <div class="title">导出范围：</div>
@@ -24,11 +24,11 @@
         />
       </div>
       <div class="tip">
-        提示：.pptist 是本应用的特有文件后缀，支持将该类型的文件导入回应用中。
+        提示：导出的模板源文件可重新导入，继续编辑。
       </div>
     </div>
     <div class="btns">
-      <Button class="btn export" type="primary" @click="exportSpecificFile(selectedSlides)"><i-icon-park-outline:download /> 导出 PPTIST 文件</Button>
+      <Button class="btn export" type="primary" @click="exportSpecificFile(selectedSlides)"><i-icon-park-outline:download /> 导出模板源文件</Button>
       <Button class="btn close" @click="emit('close')">关闭</Button>
     </div>
   </div>
@@ -67,7 +67,7 @@ const selectedSlides = computed(() => {
 </script>
 
 <style lang="scss" scoped>
-.export-pptist-dialog {
+.export-template-dialog {
   height: 100%;
   display: flex;
   justify-content: center;

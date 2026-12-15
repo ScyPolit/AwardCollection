@@ -14,34 +14,34 @@ export type RequestMethods = Extract<
   "get" | "post" | "put" | "delete" | "patch" | "option" | "head"
 >;
 
-export interface PureHttpError extends AxiosError {
+export interface HttpClientError extends AxiosError {
   isCancelRequest?: boolean;
 }
 
-export interface PureHttpResponse extends AxiosResponse {
-  config: PureHttpRequestConfig;
+export interface HttpClientResponse extends AxiosResponse {
+  config: HttpClientRequestConfig;
 }
 
-export interface PureHttpRequestConfig extends AxiosRequestConfig {
-  beforeRequestCallback?: (request: PureHttpRequestConfig) => void;
-  beforeResponseCallback?: (response: PureHttpResponse) => void;
+export interface HttpClientRequestConfig extends AxiosRequestConfig {
+  beforeRequestCallback?: (request: HttpClientRequestConfig) => void;
+  beforeResponseCallback?: (response: HttpClientResponse) => void;
 }
 
-export default class PureHttp {
+export default class HttpClient {
   request<T>(
     method: RequestMethods,
     url: string,
     param?: AxiosRequestConfig,
-    axiosConfig?: PureHttpRequestConfig
+    axiosConfig?: HttpClientRequestConfig
   ): Promise<T>;
   post<T, P>(
     url: string,
     params?: P,
-    config?: PureHttpRequestConfig
+    config?: HttpClientRequestConfig
   ): Promise<T>;
   get<T, P>(
     url: string,
     params?: P,
-    config?: PureHttpRequestConfig
+    config?: HttpClientRequestConfig
   ): Promise<T>;
 }

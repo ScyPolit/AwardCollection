@@ -7,7 +7,10 @@ export type Option = {
   username?: string;
   label?: string;
 };
-export type Competition = {
+export type Competition = import("./numbering").Selection & {
+  number_rule_name: string;
+  number_rule_version: string;
+  number_rule_status: string;
   id: number;
   name: string;
   active: boolean;
@@ -168,9 +171,16 @@ export const batchDetail = (id: number, page = 1) =>
   http.get<any, never>(`/api/v1/batches/${id}/detail/`, {
     params: { page, page_size: 50 }
   });
-export const submitBatch = (id: number, expectedVersion?: number) =>
+export const submitBatch = (
+  id: number,
+  expectedVersion?: number,
+  expectedNumbering?: string
+) =>
   http.post<any, object>(`/api/v1/batches/${id}/submit/`, {
-    data: { expected_version: expectedVersion },
+    data: {
+      expected_version: expectedVersion,
+      expected_numbering: expectedNumbering
+    },
     timeout: 120000
   });
 export const batchProgress = (id: number) =>

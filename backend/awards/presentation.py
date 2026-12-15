@@ -1,4 +1,4 @@
-"""Validation for the pinned PPTist document format used by certificate templates."""
+"""Validate editable certificate pages and their embedded elements."""
 
 import base64
 import io

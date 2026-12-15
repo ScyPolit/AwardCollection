@@ -294,7 +294,13 @@ class CompetitionViewSet(ModelViewSet):
     serializer_class = CompetitionSerializer
 
     def get_queryset(self):
-        return accessible_competitions(self.request.user).filter(deleted_at__isnull=True).prefetch_related("departments", "collaborators").order_by("-created_at")
+        return accessible_competitions(self.request.user).filter(deleted_at__isnull=True).select_related("number_rule", "number_department").prefetch_related("departments", "collaborators").order_by("-created_at")
+
+    def save_competition(self, serializer, **kwargs):
+        try:
+            return serializer.save(**kwargs)
+        except IntegrityError as exc:
+            raise ValidationError({"detail": "该年份的赛事代码已被使用，请刷新后重试"}) from exc
 
     @transaction.atomic
     def perform_create(self, serializer):
@@ -307,7 +313,7 @@ class CompetitionViewSet(ModelViewSet):
             selected = {d.pk for d in serializer.validated_data["departments"]}
             if not selected.intersection(managed_departments(user)):
                 raise PermissionDenied("新建竞赛必须包含本部门")
-        competition = serializer.save(created_by=user, active=True)
+        competition = self.save_competition(serializer, created_by=user, active=True)
         competition.collaborators.add(user)
         AuditEvent.objects.create(actor=user, action="competition.created", object_type="Competition", object_id=str(competition.pk), detail={"name": competition.name})
 
@@ -325,8 +331,8 @@ class CompetitionViewSet(ModelViewSet):
         if not self.request.user.is_superuser and (not competition.active or "departments" in requested):
             raise PermissionDenied("修改废止竞赛或盖章部门需要超管权限")
         previous = competition.active
-        saved = serializer.save()
-        AuditEvent.objects.create(actor=self.request.user, action="competition.updated", object_type="Competition", object_id=str(saved.pk), detail={"name": saved.name, "previous_active": previous, "active": saved.active})
+        saved = self.save_competition(serializer)
+        AuditEvent.objects.create(actor=self.request.user, action="competition.updated", object_type="Competition", object_id=str(saved.pk), detail={"name": saved.name, "previous_active": previous, "active": saved.active, "number_rule": saved.number_rule_id, "event_code": saved.event_code, "event_year": saved.event_year, "filename": saved.filename})
 
     def perform_destroy(self, instance):
         self.assert_current_department(instance)
@@ -452,7 +458,10 @@ class BatchViewSet(ModelViewSet):
     @action(detail=True, methods=["get"], url_path="detail")
     def overview(self, request, pk=None):
         batch = self.get_object()
-        version = BatchVersion.objects.only("pk", "number", "template_version_id", "output_formats", "updated_at").get(batch=batch, number=batch.current_version)
+        version = BatchVersion.objects.only("pk", "number", "template_version_id", "output_formats", "updated_at",
+                                            "integrity_hmac", "submitted_at", "created_at").annotate(
+            frozen_numbering=KeyTransform("numbering", "snapshot")
+        ).get(batch=batch, number=batch.current_version)
         try:
             page = max(1, int(request.query_params.get("page", 1)))
             size = min(100, max(1, int(request.query_params.get("page_size", 50))))
@@ -461,13 +470,28 @@ class BatchViewSet(ModelViewSet):
         awards = version.awards.order_by("source_row")
         requirements = version.required_departments.select_related("department", "version__batch__competition", "seal_version__seal", "decision__actor").defer("version__snapshot").order_by("department_id")
         metadata = TemplateVersion.objects.values("template__name").get(pk=version.template_version_id)
+        from .numbering import for_version, numbers, revision
+        version.batch = batch
+        try:
+            config = for_version(version)
+            info = {"name": config["name"], "version": config["version"], "locked": bool(version.integrity_hmac),
+                    "sample": config.get("sample", ""), "revision": revision(config)}
+            if batch.status == AwardBatch.Status.ISSUED:
+                info["sample"] = ""
+                if not version.frozen_numbering:
+                    info.update(name="历史统一编号", version="")
+            elif not info["locked"] and awards.exists():
+                samples = numbers(config, awards.values_list("source_row", "award_name"))
+                info.update(sample=next(iter(samples.values())), last=next(reversed(samples.values())))
+        except ValueError as exc:
+            info = {"error": str(exc)}
         return Response({
             "batch": BatchSerializer(batch).data,
             "can_manage": can_manage_batch(request.user, batch),
             "awards": list(awards.values("source_row", "members", "award_name", "team_name", "work_name", "category", "teachers", "note")[(page-1)*size:page*size]),
             "award_count": awards.count(), "page": page, "page_size": size,
             "approvals": ApprovalSerializer(requirements, many=True, context={"request": request}).data,
-            "configuration": {"template_version": version.template_version_id, "template_name": metadata["template__name"], "output_formats": version.output_formats, "preview_revision": version.updated_at.isoformat(),
+            "configuration": {"numbering": info, "template_version": version.template_version_id, "template_name": metadata["template__name"], "output_formats": version.output_formats, "preview_revision": version.updated_at.isoformat(),
                               "seals": {str(item.department_id): item.seal_version_id for item in requirements if request.user.is_superuser or item.department_id in managed_departments(request.user)}}})
 
     @action(detail=True, methods=["post"], url_path="import")
@@ -504,7 +528,8 @@ class BatchViewSet(ModelViewSet):
             expected = request.data.get('expected_version')
             if expected is not None and (not isinstance(expected, int) or isinstance(expected, bool)):
                 raise ValueError('名单版本无效，请刷新后重试')
-            version = submit_batch(batch.id, request.user, expected_version=expected)
+            version = submit_batch(batch.id, request.user, expected_version=expected,
+                                   expected_numbering=request.data.get("expected_numbering"))
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=400)
         return Response({"status": "review", "version": version.number})
@@ -717,7 +742,7 @@ class TemplateViewSet(ModelViewSet):
             result = {}
             for layer in canvas.get("layers", []):
                 if layer["type"] == "text":
-                    text = layer.get("text", "") if layer.get("field") == "static" else _field_value(sample, layer["field"], "2026AC00000001")
+                    text = layer.get("text", "") if layer.get("field") == "static" else _field_value(sample, layer["field"], f"{timezone.localdate().year}USTH00000001")
                     result[layer["id"]] = layout_text(text, layer)
             return Response(result)
         except (ValueError, KeyError, TypeError) as exc:
@@ -922,7 +947,8 @@ class CertificateViewSet(ModelViewSet):
         row={**AwardSerializer(source).data,**request.data.get('row',{}),'source_row':2}
         parsed=AwardSerializer(data=row);parsed.is_valid(raise_exception=True)
         batch=AwardBatch.objects.create(name=f'更正 {original.number}',competition=previous.batch.competition,created_by=request.user)
-        version=BatchVersion.objects.create(batch=batch,number=1,template_version=previous.template_version,output_formats=previous.output_formats,snapshot={**previous.snapshot,'correction_of':original.pk})
+        snapshot = {k: v for k, v in previous.snapshot.items() if k != "numbering"}
+        version=BatchVersion.objects.create(batch=batch,number=1,template_version=previous.template_version,output_formats=previous.output_formats,snapshot={**snapshot,'correction_of':original.pk})
         for requirement in previous.required_departments.all():ApprovalDepartment.objects.create(version=version,department=requirement.department,seal_version=requirement.seal_version)
         TeamAward.objects.create(version=version,last_edited_by=request.user,**parsed.validated_data)
         AuditEvent.objects.create(actor=request.user,action='certificate.correction_created',object_type='Certificate',object_id=str(original.pk),detail={'batch':batch.pk})
@@ -1078,14 +1104,14 @@ def admin_verify(request):
 def certificate_download(request, certificate_id, kind):
     if kind not in {"pdf", "image"}:
         raise ValidationError("下载类型无效")
-    certificate = visible_certificates(request.user).only("pk", "number", "pdf", "image", "pdf_sha256", "image_sha256").filter(pk=certificate_id).first()
+    certificate = visible_certificates(request.user).only("pk", "number", "download_stem", "pdf", "image", "pdf_sha256", "image_sha256").filter(pk=certificate_id).first()
     if not certificate:
         return Response({"detail": "无下载权限"}, status=403)
     field = certificate.pdf if kind == "pdf" else certificate.image
     if not field:
         return Response({"detail": "文件尚未生成"}, status=404)
     return disk_response(field.path, digest=certificate.pdf_sha256 if kind=="pdf" else certificate.image_sha256,
-                         filename=f"{certificate.number}.{'pdf' if kind=='pdf' else 'png'}",
+                         filename=f"{certificate.download_stem or certificate.number}.{'pdf' if kind=='pdf' else 'png'}",
                          content_type="application/pdf" if kind=="pdf" else "image/png", inline=request.query_params.get("inline")=="1")
 
 

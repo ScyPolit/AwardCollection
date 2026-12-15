@@ -15,6 +15,7 @@ import { onMounted, onBeforeUnmount, ref, nextTick } from "vue";
 import { storeToRefs } from "pinia";
 import { useSnapshotStore, useSlidesStore } from "@/store";
 import { legacyDocument, registerFonts } from "@/award";
+import { TEMPLATE_ENGINE, TEMPLATE_EXTENSION } from "@/configs/templateFormat";
 import useImport from "@/hooks/useImport";
 import { sanitizeSlides, normalizeMedia } from "@/awardSecurity";
 import Editor from "./views/Editor/index.vue";
@@ -45,7 +46,7 @@ async function receive(event: MessageEvent) {
     document.documentElement.classList.toggle("award-dark", !!data.dark);
     const canvas = data.canvas || {},
       doc =
-        canvas.engine === "pptist"
+        canvas.engine === TEMPLATE_ENGINE
           ? canvas.presentation
           : legacyDocument(canvas, data.title);
     page = canvas.page || { width: 842, height: 595 };
@@ -69,7 +70,7 @@ async function receive(event: MessageEvent) {
   }
   if (type === "award-import") {
     if (data.name.endsWith(".pptx")) importPPTXFile([data], { cover: true });
-    else if (data.name.endsWith(".pptist")) importSpecificFile([data], true);
+    else if (data.name.endsWith(TEMPLATE_EXTENSION)) importSpecificFile([data], true);
     else importJSON([data], true);
   }
   if (type === "award-save-request") await save();
@@ -94,7 +95,7 @@ async function save() {
       )
     );
     const canvas = {
-      engine: "pptist",
+      engine: TEMPLATE_ENGINE,
       page: {
         width: page.width,
         height: Math.round(page.width * doc.viewportRatio * 100) / 100

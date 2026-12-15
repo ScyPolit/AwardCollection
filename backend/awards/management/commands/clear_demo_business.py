@@ -23,6 +23,7 @@ from awards.models import (
     GenerationTask,
     LoginProtection,
     Notification,
+    NumberRule,
     RevocationDecision,
     RevocationRequest,
     Seal,
@@ -85,6 +86,7 @@ class Command(BaseCommand):
                     "department_id", flat=True
                 )
             )
+            dep_ids.update(NumberRule.objects.exclude(department=None).values_list("department_id", flat=True))
             for layer in latest.canvas.get("layers", []):
                 if layer.get("type") == "seal" and layer.get("department"):
                     dep_ids.add(int(layer["department"]))

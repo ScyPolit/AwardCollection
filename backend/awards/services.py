@@ -6,10 +6,11 @@ from django.db import models, transaction
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
+from .template_format import PRESENTATION_ENGINE
 
 from .models import (
     ApprovalDecision, ApprovalDepartment, AwardBatch, BatchVersion,
-    AuditEvent, Certificate, CertificateSequence, DepartmentMembership,
+    AuditEvent, Certificate, DepartmentMembership,
     GenerationTask, Notification, RevocationDecision, RevocationRequest,
     TeamAward, SealVersion,
 )
@@ -62,7 +63,7 @@ def parse_excel(file_obj):
 
 
 @transaction.atomic
-def submit_batch(batch_id, actor, expected_version=None):
+def submit_batch(batch_id, actor, expected_version=None, expected_numbering=None):
     batch = AwardBatch.objects.select_for_update().get(pk=batch_id)
     if expected_version is not None and expected_version != batch.current_version:
         raise ValueError('名单已被修改，请刷新并核对最新内容后提交')
@@ -73,36 +74,10 @@ def submit_batch(batch_id, actor, expected_version=None):
     version = BatchVersion.objects.get(batch=batch, number=batch.current_version)
     if not version.awards.exists():
         raise ValueError("名单为空")
-    from .fonts import layout_text
-    from .renderer import _field_value
-    template = version.snapshot.get("template") or version.template_version.canvas
-    for award in (version.awards.iterator() if template.get('engine') != 'pptist' else []):
-        for layer in template.get("layers", []):
-            if layer.get("type") == "text":
-                text = layer.get("text", "") if layer.get("field") == "static" else _field_value(award, layer.get("field"), "2026AC00000000")
-                try:
-                    layout_text(text, layer)
-                except ValueError as exc:
-                    raise ValueError(f"第 {award.source_row} 行 {layer.get('field')}：{exc}") from exc
-    for requirement in version.required_departments.select_related("seal_version__seal"):
-        if requirement.seal_version_id and (not requirement.seal_version.seal.active or requirement.seal_version.seal.deleted_at):
-            raise ValueError(f"{requirement.department.name} 的选定公章已停用")
-    preview_bytes = None
-    if template.get("engine")=="pptist":
-        from .ppt_renderer import renderer,award_values
-        seals=[{"department_id":r.department_id,"image":r.seal_version.image.path} for r in version.required_departments.select_related("seal_version") if r.seal_version_id]
-        awards=list(version.awards.order_by("source_row"))
-        for item in awards:
-            item.competition_name=version.snapshot.get("competition",{}).get("name",batch.competition.name)
-            item.issue_date=version.snapshot.get("issue_date",timezone.localdate().isoformat())
-        errors=renderer().preflight(template,seals,[{"source_row":a.source_row,"values":award_values(a,"2026AC00000000")} for a in awards])
-        if errors:raise ValueError("；".join(f"第{e['row']}行：{e['error']}" for e in errors))
-        buffer = io.BytesIO()
-        renderer().render(template, seals, award_values(awards[0], '2026AC00000000'), buffer)
-        preview_bytes = buffer.getvalue()
+    preview_bytes = check_numbering_and_layout(version, expected_numbering)
     version.submitted_by = actor
     version.submitted_at = timezone.now()
-    version.save(update_fields=["submitted_by", "submitted_at", "updated_at"])
+    version.save(update_fields=["snapshot", "submitted_by", "submitted_at", "updated_at"])
     from .integrity import freeze
     freeze(version)
     batch.status = AwardBatch.Status.REVIEW
@@ -116,7 +91,7 @@ def submit_batch(batch_id, actor, expected_version=None):
         Notification(user_id=user_id, title="获奖名单待审批", body=f"批次“{batch.name}”已提交部门会签", kind="review", target=f"/business/approvals?batch={batch.pk}")
         for user_id in set(admin_ids) | set(get_user_model().objects.filter(is_superuser=True,is_active=True).values_list('pk',flat=True))
     ])
-    AuditEvent.objects.create(actor=actor,action="batch.submitted",object_type="AwardBatch",object_id=str(batch.pk),detail={"version":version.number})
+    AuditEvent.objects.create(actor=actor,action="batch.submitted",object_type="AwardBatch",object_id=str(batch.pk),detail={"version":version.number, "number_rule":version.snapshot["numbering"]["rule_id"]})
     from .prepared import key_for, publish_submission_previews, request_file
     if preview_bytes:
         expected_keys = {kind: key_for(kind, version.pk) for kind in ('batch_preview', 'batch_thumbnail')}
@@ -124,6 +99,45 @@ def submit_batch(batch_id, actor, expected_version=None):
     else:
         transaction.on_commit(lambda: request_file(actor, 'batch_thumbnail', batch_id=batch.pk), robust=True)
     return version
+
+
+def check_numbering_and_layout(version, expected_numbering=None):
+    from .numbering import for_version, numbers, revision
+    from .fonts import layout_text
+    from .renderer import _field_value
+    batch = version.batch
+    config = for_version(version)
+    if expected_numbering is not None and revision(config) != expected_numbering:
+        raise ValueError("竞赛编号设置已变化，请刷新批次并核对编号规则")
+    awards = list(version.awards.order_by("source_row"))
+    samples = numbers(config, [(item.source_row, item.award_name) for item in awards])
+    config["sample"] = samples[awards[0].source_row]
+    version.snapshot = {**version.snapshot, "numbering": config}
+    template = version.snapshot.get("template") or version.template_version.canvas
+    for award in (awards if template.get('engine') != PRESENTATION_ENGINE else []):
+        for layer in template.get("layers", []):
+            if layer.get("type") == "text":
+                text = layer.get("text", "") if layer.get("field") == "static" else _field_value(award, layer.get("field"), samples[award.source_row])
+                try:
+                    layout_text(text, layer)
+                except ValueError as exc:
+                    raise ValueError(f"第 {award.source_row} 行 {layer.get('field')}：{exc}") from exc
+    for requirement in version.required_departments.select_related("seal_version__seal"):
+        if requirement.seal_version_id and (not requirement.seal_version.seal.active or requirement.seal_version.seal.deleted_at):
+            raise ValueError(f"{requirement.department.name} 的选定公章已停用")
+    preview_bytes = None
+    if template.get("engine") == PRESENTATION_ENGINE:
+        from .ppt_renderer import renderer,award_values
+        seals=[{"department_id":r.department_id,"image":r.seal_version.image.path} for r in version.required_departments.select_related("seal_version") if r.seal_version_id]
+        for item in awards:
+            item.competition_name=version.snapshot.get("competition",{}).get("name",batch.competition.name)
+            item.issue_date=version.snapshot.get("issue_date",timezone.localdate().isoformat())
+        errors=renderer().preflight(template,seals,[{"source_row":a.source_row,"values":award_values(a,samples[a.source_row])} for a in awards])
+        if errors:raise ValueError("；".join(f"第{e['row']}行：{e['error']}" for e in errors))
+        buffer = io.BytesIO()
+        renderer().render(template, seals, award_values(awards[0], config["sample"]), buffer)
+        preview_bytes = buffer.getvalue()
+    return preview_bytes
 
 
 @transaction.atomic
@@ -140,7 +154,7 @@ def revise_batch(batch_id, actor, rows, expected_version):
         number=number,
         template_version=previous.template_version,
         output_formats=previous.output_formats,
-        snapshot=previous.snapshot,
+        snapshot={k: v for k, v in previous.snapshot.items() if k != "numbering"},
     )
     for requirement in previous.required_departments.all():
         ApprovalDepartment.objects.create(
@@ -321,8 +335,12 @@ def emergency_issue(batch_id, actor, reason, password):
         if not requirement.seal_version.seal.active or requirement.seal_version.seal.deleted_at:
             raise ValueError(f"{requirement.department.name} 的选定公章已停用")
     from .integrity import freeze,verify
-    if version.integrity_hmac:verify(version)
-    else:freeze(version)
+    if version.integrity_hmac:
+        verify(version)
+    else:
+        check_numbering_and_layout(version)
+        version.save(update_fields=["snapshot", "updated_at"])
+        freeze(version)
     task, _ = GenerationTask.objects.get_or_create(version=version, defaults={"total": version.awards.count()})
     if task.status == GenerationTask.Status.DONE:
         raise ValueError("该版本已经签发")
@@ -432,11 +450,7 @@ def claim_task():
     return task
 
 
+@transaction.atomic
 def allocate_number():
-    year = timezone.localdate().year
-    with transaction.atomic():
-        seq, _ = CertificateSequence.objects.select_for_update().get_or_create(year=year)
-        value = seq.next_value
-        seq.next_value += 1
-        seq.save(update_fields=["next_value"])
-    return f"{year}AC{value:08d}"
+    from .numbering import configuration, numbers
+    return numbers(configuration(None), [(0, "")], reserve=True)[0]

@@ -48,12 +48,9 @@ def normalize_number(value):
 
 def find_certificate(value):
     normalized = normalize_number(value)
-    candidates = {normalized, value.strip().upper()}
-    match = re.fullmatch(r'(\d{4})AC(\d{8,})', normalized)
-    if match:
-        candidates.add(f'{match[1]}-AC-{match[2]}')
-    return Certificate.objects.select_related('award__version__batch__competition').filter(
-        number__in=candidates, published_at__isnull=False, deleted_at__isnull=True,
+    from .numbering import COMPACT
+    return Certificate.objects.select_related('award__version__batch__competition').alias(compact=COMPACT).filter(
+        compact=normalized, published_at__isnull=False, deleted_at__isnull=True,
     ).order_by('pk').first()
 
 

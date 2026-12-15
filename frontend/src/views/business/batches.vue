@@ -304,7 +304,8 @@ async function submit() {
   try {
     await submitBatch(
       selected.value.batch.id,
-      selected.value.batch.current_version
+      selected.value.batch.current_version,
+      selected.value.configuration.numbering?.revision
     );
     selected.value.batch.status = "review";
     ElMessage.success("已提交全部部门并行会签");
@@ -508,8 +509,45 @@ onMounted(async () => {
           }}</el-descriptions-item
           ><el-descriptions-item label="输出">{{
             selected.configuration.output_formats.join(" + ").toUpperCase()
-          }}</el-descriptions-item></el-descriptions
-        >
+          }}</el-descriptions-item>
+          <el-descriptions-item
+            label="编号规则"
+            v-if="selected.configuration.numbering?.name"
+          >
+            {{ selected.configuration.numbering.name }}
+            <span v-if="selected.configuration.numbering.version"
+              >V{{ selected.configuration.numbering.version }}</span
+            >
+            <el-tag
+              v-if="selected.configuration.numbering.locked"
+              size="small"
+              type="info"
+              >已锁定</el-tag
+            >
+          </el-descriptions-item>
+          <el-descriptions-item
+            label="编号示例"
+            :span="3"
+            v-if="selected.configuration.numbering?.sample"
+          >
+            {{ selected.configuration.numbering.sample }}
+            <span
+              v-if="
+                selected.configuration.numbering.last &&
+                selected.configuration.numbering.last !==
+                  selected.configuration.numbering.sample
+              "
+            >
+              至 {{ selected.configuration.numbering.last }}
+            </span>
+            <small>（按名单首尾行估算，以正式签发为准）</small>
+          </el-descriptions-item>
+        </el-descriptions>
+        <el-alert
+          v-if="selected.configuration.numbering?.error"
+          :title="selected.configuration.numbering.error"
+          type="warning"
+          :closable="false" />
         <BatchWorkflow
           :batch="selected.batch"
           :job="job"

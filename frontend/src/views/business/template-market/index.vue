@@ -1,4 +1,3 @@
-<!-- Product-card grid adapted from Pure Admin's official CardList page (MIT). -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";

@@ -38,9 +38,7 @@ const icons = [
   ["ep/warning-filled", BusinessIcon11],
   ["ep/search", BusinessIcon12],
 
-  // Element Plus Icon: https://github.com/element-plus/element-plus-icons
   ["ep/home-filled", EpHomeFilled],
-  // Remix Icon: https://github.com/Remix-Design/RemixIcon
   ["ri/search-line", RiSearchLine],
   ["ri/information-line", RiInformationLine]
 ];

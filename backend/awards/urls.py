@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import views
+from . import numbering_api, views
 from .management_api import account_detail
 from .realtime import events
 from .prepared import prepare_view, status_view, download_view
@@ -21,6 +21,10 @@ router.register("revocations", views.RevocationViewSet, basename="revocation")
 router.register("notifications", views.NotificationViewSet, basename="notification")
 
 urlpatterns = [
+    path("number-rules/", numbering_api.rules),
+    path("number-rules/<int:pk>/", numbering_api.rule_detail),
+    path("number-rules/choices/", numbering_api.choices),
+    path("number-rules/preview/", numbering_api.preview),
     path('management/bulk/', bulk_action),
     path('prepared-files/', prepare_view),
     path('prepared-files/<uuid:asset_id>/', status_view),

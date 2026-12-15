@@ -1,5 +1,5 @@
 <template>
-  <div class="pptist-editor">
+  <div class="certificate-editor">
     <EditorHeader class="layout-header" />
     <div class="layout-content">
       <Thumbnails class="layout-content-left" />
@@ -93,7 +93,7 @@ usePasteEvent()
 </script>
 
 <style lang="scss" scoped>
-.pptist-editor {
+.certificate-editor {
   height: 100%;
 }
 .layout-header {

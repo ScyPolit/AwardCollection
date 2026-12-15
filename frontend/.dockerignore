@@ -24,3 +24,5 @@ tsconfig.tsbuildinfo
 **/dist
 **/*.tsbuildinfo
 testTemp
+**/README*.md
+ppt-editor/doc

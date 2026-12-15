@@ -62,4 +62,4 @@ docker compose config --quiet
 
 请说明解决了什么问题、修改后的行为及验证方式。尽量让一次改动围绕一个明确目标；新增配置需同步 `.env.example` 与部署文档。
 
-保持上游版权和许可证，PPTist 修改需同步其 [修改说明](frontend/ppt-editor/MODIFICATIONS.md)。提交代码前请确认对代码及素材拥有贡献权限。
+编辑器改动同步记录在[修改说明](docs/upstream/frontend/MODIFICATIONS.md)中。提交代码前请确认代码和素材的授权范围，并更新[组件记录](THIRD_PARTY_NOTICES.md)。

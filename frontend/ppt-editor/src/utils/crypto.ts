@@ -1,5 +1,6 @@
 import CryptoJS from 'crypto-js'
 
+// 模板源文件使用固定的兼容值，修改后将无法打开旧文件。
 const CRYPTO_KEY = 'pptist'
 
 /**

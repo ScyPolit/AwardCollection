@@ -9,7 +9,9 @@ const listTask = useModuleTask(),
   listError = listTask.error;
 
 import ManagementActions from "@/components/ManagementActions.vue";
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
+import CompetitionNumbering from "./CompetitionNumbering.vue";
+import { listRules, type Rule, type Selection } from "@/api/numbering";
 import { ElMessage, ElMessageBox } from "element-plus";
 import RecordDetail from "@/components/RecordDetail.vue";
 import { useBusinessAccess } from "@/utils/businessAccess";
@@ -36,6 +38,9 @@ function show(row: Competition) {
     拟盖章部门: row.department_names,
     协作负责人: row.collaborator_names,
     常用奖项: row.award_presets,
+    编号规则: row.number_rule_name + " V" + row.number_rule_version,
+    赛事代码: row.event_code || "未设置",
+    赛事年份: row.event_year || "按提交年份",
     创建人: row.created_by_name,
     创建时间: row.created_at
   };
@@ -57,6 +62,10 @@ async function toggle(row: Competition) {
   }
 }
 const rows = ref<Competition[]>([]),
+  rules = ref<Rule[]>([]),
+  numbering = ref<InstanceType<typeof CompetitionNumbering>>(),
+  selection = ref<Selection>(emptySelection()),
+  editing = ref<Competition>(),
   departments = ref<Option[]>([]),
   users = ref<Option[]>([]),
   dialog = ref(false),
@@ -70,15 +79,48 @@ const form = reactive({
 async function load() {
   try {
     await listTask.run(async () => {
-      [rows.value, departments.value, users.value] = await Promise.all([
-        listCompetitions(),
-        listDepartments(),
-        listUsers()
-      ]);
+      [rows.value, departments.value, users.value, rules.value] =
+        await Promise.all([
+          listCompetitions(),
+          listDepartments(),
+          listUsers(),
+          listRules(true)
+        ]);
     });
   } catch {}
 }
+function emptySelection(): Selection {
+  return {
+    number_rule: null,
+    event_code: "",
+    event_year: new Date().getFullYear(),
+    event_session: null,
+    number_department: null,
+    filename: ""
+  };
+}
+const selectedDepartments = computed(() =>
+  departments.value.filter(d => form.departments.includes(d.id))
+);
+function openNumbering(row: Competition) {
+  editing.value = row;
+  form.departments = [...row.departments];
+  selection.value = {
+    number_rule: row.number_rule,
+    event_code: row.event_code,
+    event_year: row.event_year || new Date().getFullYear(),
+    event_session: row.event_session,
+    number_department: row.number_department,
+    filename: row.filename
+  };
+  dialog.value = true;
+}
 function openCreate() {
+  editing.value = undefined;
+  selection.value = {
+    ...emptySelection(),
+    number_rule: rules.value.find(r => r.is_default)?.id ?? null
+  };
   Object.assign(form, {
     name: "",
     award_presets: [],
@@ -88,11 +130,19 @@ function openCreate() {
   dialog.value = true;
 }
 async function submit() {
+  if (!numbering.value?.ready || saving.value) return;
   saving.value = true;
   try {
-    await createCompetition(form);
+    const config = {
+      ...selection.value,
+      event_session: selection.value.event_session || null
+    };
+    if (editing.value) await updateCompetition(editing.value.id, config);
+    else await createCompetition({ ...form, ...config });
     dialog.value = false;
-    ElMessage.success("竞赛已创建并立即生效");
+    ElMessage.success(
+      editing.value ? "竞赛编号设置已保存" : "竞赛已创建并立即生效"
+    );
     await load();
   } catch {
   } finally {
@@ -108,7 +158,9 @@ onMounted(load);
         <h2>竞赛管理</h2>
         <p>创建竞赛并配置协作负责人及拟盖章部门</p>
       </div>
-      <el-button type="primary" @click="openCreate">新建竞赛</el-button>
+      <el-button type="primary" :disabled="listLoading" @click="openCreate"
+        >新建竞赛</el-button
+      >
     </header>
     <BulkActions
       :selected="bulkSelection"
@@ -155,16 +207,42 @@ onMounted(load);
           ><template #default="s">{{
             s.row.collaborator_names.join("、")
           }}</template></el-table-column
+        ><el-table-column label="编号规则" min-width="165">
+          <template #default="{ row }">
+            <div>{{ row.number_rule_name }} V{{ row.number_rule_version }}</div>
+            <small
+              v-if="row.number_rule_status === 'disabled'"
+              style="color: var(--el-color-danger)"
+              >已停用，请重新选择</small
+            >
+            <small v-else-if="row.event_code"
+              >{{ row.event_year }} · {{ row.event_code }}</small
+            >
+          </template> </el-table-column
         ><el-table-column label="状态" width="90"
           ><template #default="s"
             ><el-tag :type="s.row.active ? 'success' : 'info'">{{
               s.row.active ? "启用" : "废止"
             }}</el-tag></template
           ></el-table-column
-        ><el-table-column label="操作" width="290"
+        ><el-table-column label="操作" width="330"
           ><template #default="s"
             ><el-button link @click="show(s.row as Competition)">查看</el-button
-            ><ManagementActions
+            ><el-button
+              link
+              type="primary"
+              v-if="
+                isSuper ||
+                (s.row.active &&
+                  (!isAdmin ||
+                    s.row.departments.some((id: number) =>
+                      user.managedDepartmentIds.includes(id)
+                    )))
+              "
+              @click="openNumbering(s.row as Competition)"
+              >编号设置</el-button
+            >
+            <ManagementActions
               :url="`/api/v1/competitions/${s.row.id}/`"
               :data="s.row"
               :name="s.row.name"
@@ -183,7 +261,7 @@ onMounted(load);
               ]"
               @changed="load"
             />
-            ><el-button
+            <el-button
               v-if="isSuper"
               link
               :type="s.row.active ? 'danger' : 'success'"
@@ -196,51 +274,68 @@ onMounted(load);
       ></ModuleRegion
     ><el-dialog
       v-model="dialog"
-      title="新建竞赛"
-      width="560"
+      :title="editing ? '编号设置 · ' + editing.name : '新建竞赛'"
+      width="680"
+      top="5vh"
+      destroy-on-close
       :close-on-click-modal="!saving"
       :show-close="!saving"
       ><el-form label-position="top"
-        ><el-form-item label="竞赛名称" required
-          ><el-input v-model="form.name" /></el-form-item
-        ><el-form-item label="拟盖章部门" required
-          ><el-select
-            :loading="listLoading"
-            v-model="form.departments"
-            multiple
-            class="full"
-            ><el-option
-              v-for="item in departments"
-              :key="item.id"
-              :label="item.name"
-              :value="item.id" /></el-select></el-form-item
-        ><el-form-item label="协作负责人"
-          ><el-select
-            :loading="listLoading"
-            v-model="form.collaborators"
-            multiple
-            class="full"
-            ><el-option
-              v-for="item in users"
-              :key="item.id"
-              :label="item.label"
-              :value="item.id" /></el-select></el-form-item
-        ><el-form-item label="常用奖项"
-          ><el-select
-            :loading="listLoading"
-            v-model="form.award_presets"
-            multiple
-            filterable
-            allow-create
-            class="full" /></el-form-item></el-form
+        ><template v-if="!editing"
+          ><el-form-item label="竞赛名称" required
+            ><el-input v-model="form.name" /></el-form-item
+          ><el-form-item label="拟盖章部门" required
+            ><el-select
+              :loading="listLoading"
+              v-model="form.departments"
+              multiple
+              class="full"
+              ><el-option
+                v-for="item in departments"
+                :key="item.id"
+                :label="item.name"
+                :value="item.id" /></el-select></el-form-item
+          ><el-form-item label="协作负责人"
+            ><el-select
+              :loading="listLoading"
+              v-model="form.collaborators"
+              multiple
+              class="full"
+              ><el-option
+                v-for="item in users"
+                :key="item.id"
+                :label="item.label"
+                :value="item.id" /></el-select></el-form-item
+          ><el-form-item label="常用奖项"
+            ><el-select
+              :loading="listLoading"
+              v-model="form.award_presets"
+              multiple
+              filterable
+              allow-create
+              class="full"
+          /></el-form-item>
+          <el-divider content-position="left">证书编号设置</el-divider>
+        </template>
+        <CompetitionNumbering
+          v-if="dialog"
+          ref="numbering"
+          v-model="selection"
+          :rules="rules"
+          :departments="selectedDepartments"
+          :existing="!!editing"
+        /> </el-form
       ><template #footer
         ><el-button :disabled="saving" @click="dialog = false">取消</el-button
         ><el-button
           type="primary"
           :loading="saving"
-          :disabled="!form.name || !form.departments.length"
+          :disabled="
+            !numbering?.ready ||
+            (!editing && (!form.name || !form.departments.length))
+          "
           @click="submit"
-          >创建</el-button
+          >{{ editing ? "保存设置" : "创建" }}</el-button
         ></template
       ></el-dialog
     ><RecordDetail v-model="detail" title="竞赛详情" :data="selected"

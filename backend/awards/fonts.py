@@ -13,6 +13,7 @@ from django.conf import settings
 from fontTools.ttLib import TTFont as SourceFont
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from .template_format import PRESENTATION_ENGINE
 
 ASSETS = Path(__file__).resolve().parent.parent / 'font-assets'
 FIELDS = {'static', 'team_name', 'members', 'award_name', 'work_name', 'category', 'teachers', 'number'}
@@ -34,7 +35,16 @@ def resolved_font_files(files):
 
 def font_catalog(include_inactive=False):
     from .models import CertificateFont, SystemSetting
-    result = [{**item, 'builtin': True, 'active': True, 'url': f"/api/v1/fonts/{item['id']}/file/?v={item['sha256']}"} for item in json.loads((ASSETS / 'manifest.json').read_text(encoding='utf8'))]
+    # Keep build-time download locations and package filenames in the asset manifest.
+    builtins = json.loads((ASSETS / 'manifest.json').read_text(encoding='utf8'))
+    result = [
+        {
+            'id': item['id'], 'name': item['name'], 'sha256': item['sha256'],
+            'builtin': True, 'active': True, 'license': '许可说明随系统部署包提供',
+            'url': f"/api/v1/fonts/{item['id']}/file/?v={item['sha256']}",
+        }
+        for item in builtins
+    ]
     result += [{'id': item.pk, 'name': item.name, 'sha256': item.pk, 'builtin': False,
                 'active': item.active, 'license': item.license_note, 'url': f'/api/v1/fonts/{item.pk}/file/'} for item in CertificateFont.objects.filter(deleted_at__isnull=True, **({} if include_inactive else {'active': True}))]
     setting = SystemSetting.objects.filter(key='font_order').first()
@@ -154,7 +164,7 @@ def layout_text(text, layer):
 def validate_canvas(canvas):
     if not isinstance(canvas, dict):
         raise ValueError('模板画布必须为对象')
-    if canvas.get('engine')=='pptist':
+    if canvas.get('engine') == PRESENTATION_ENGINE:
         from .presentation import validate_presentation
         return validate_presentation(canvas)
     page = canvas.get('page') or {'width': 842, 'height': 595}

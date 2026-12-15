@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/brand/hero.svg" alt="AwardCollection · 让每一份荣誉，有据可查。开源校赛电子证书工作流" width="100%" />
+<img src="docs/brand/hero.svg" alt="AwardCollection · 让每一份荣誉，有据可查。校赛电子证书工作流" width="100%" />
 
 # AwardCollection · 校赛电子证书系统
 
@@ -12,7 +12,6 @@
 [![Django](https://img.shields.io/badge/Django-5.2-0C4B33?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](compose.yaml)
-[![License](https://img.shields.io/badge/License-MIT_%2B_AGPL_component-64748B?style=flat-square)](#许可证与致谢)
 
 [界面预览](#界面预览) · [功能亮点](#功能亮点) · [快速部署](#快速部署) · [文档](#文档) · [参与贡献](CONTRIBUTING.md)
 
@@ -28,9 +27,9 @@
 
 | | 能力 | 已实现的体验 |
 | :---: | --- | --- |
-| 🖼️ | **像编辑幻灯片一样设计证书** | 集成 PPTist 原生编辑器，支持富文本、首行缩进、空格、形状、图片、表格、图层、拖拽缩放、对齐与撤销 |
+| 🖼️ | **像编辑幻灯片一样设计证书** | 支持富文本、首行缩进、空格、形状、图片、表格、图层、拖拽缩放、对齐与撤销 |
 | 📚 | **可视化模板库** | 卡片预览、复制编辑、共享选用、历史版本；背景、字体、公章位与证书字段可调整 |
-| 📥 | **导入现有设计** | PPTX、PPT、ODP、PPTist / JSON；PDF、PNG、JPG 可作为页面背景 |
+| 📥 | **导入现有设计** | 支持 PPTX、PPT、ODP、模板源文件和 JSON。PDF、PNG、JPG 可作为页面背景 |
 | 🤝 | **多部门会签** | 提交时准备首张样张；部门管理员选章并审批，全部通过才签发；已通过审批可撤回并立即作废该次证书 |
 | 🏅 | **批量生成与下载** | Excel 导入、校验与预检；PDF / PNG 可选；后台生成并持久保存 ZIP，实时提示进度，直接下载与断点续传 |
 | 🔔 | **实时协作提醒** | 消息弹出、菜单红点、已读同步，点击通知进入对应业务详情 |
@@ -63,7 +62,7 @@ flowchart LR
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/editor-light.png" alt="PPTist 证书编辑器：文本、图形、字段与公章位" /><br /><strong>证书编辑器</strong><br />熟悉的幻灯片编辑方式，直接绑定获奖字段。</td>
+    <td width="50%"><img src="docs/images/editor-light.png" alt="证书编辑器中的文本、图形、字段与公章位" /><br /><strong>证书编辑器</strong><br />熟悉的幻灯片编辑方式，直接绑定获奖字段。</td>
     <td width="50%"><img src="docs/images/editor-dark.png" alt="深色模式中的证书编辑器，画布保持原始颜色" /><br /><strong>深色模式</strong><br />编辑面板随主题切换，证书本身保持原色。</td>
   </tr>
   <tr>
@@ -118,8 +117,8 @@ docker compose exec api python manage.py createsuperuser
 
 | 层 | 实现 |
 | --- | --- |
-| 管理界面 | Vue 3 · TypeScript · Pure Admin · Element Plus |
-| 模板编辑 | PPTist 独立子应用 · 富文本与证书页面渲染 |
+| 管理界面 | Vue 3 · TypeScript · Element Plus |
+| 模板编辑 | 独立编辑器 · 富文本与证书页面渲染 |
 | 业务服务 | Django · Django REST Framework · ASGI · SSE 实时事件 |
 | 数据存储 | PostgreSQL · 持久化媒体卷 · 版本快照与审计记录 |
 | 证书生成 | 后台 Worker · Chromium 渲染 · pyHanko PDF 签名 · PNG 输出 |
@@ -129,8 +128,8 @@ docker compose exec api python manage.py createsuperuser
 ```text
 AwardCollection/
 ├── backend/                 Django 业务、会签、签名与任务
-├── frontend/                Pure Admin 管理界面
-│   └── ppt-editor/          PPTist 编辑器与证书桥接
+├── frontend/                管理界面
+│   └── ppt-editor/          模板编辑器与证书渲染页
 ├── converter/               隔离的 Office 转换服务
 ├── deploy/                  配置初始化、升级、备份与恢复
 ├── docs/                    需求、方案、品牌与部署文档
@@ -156,17 +155,11 @@ AwardCollection/
 | --- | --- |
 | 安装、配置与运维 | [部署指南](docs/deployment.md) · [部署脚本](deploy/README.md) |
 | 功能与业务规则 | [需求说明](docs/requirements.md) · [技术方案](docs/technical-plan.md) |
-| 编辑器与导入格式 | [PPT 编辑器选型和集成说明](docs/ppt-editor-assessment.md) |
+| 编辑器与导入格式 | [证书模板编辑与导入](docs/ppt-editor-assessment.md) |
 | 验收与风险边界 | [实现状态](docs/implementation-status.md) · [安全复核](docs/security-review-v4.md) |
 | 生产初始化与目录规范 | [生产迁移](docs/production-initialization.md) · [项目结构](docs/project-structure.md) |
 | 开发与贡献 | [贡献指南](CONTRIBUTING.md) · [安全报告](SECURITY.md) |
 | 品牌与第三方许可 | [Logo 素材](docs/brand/README.md) · [第三方组件说明](THIRD_PARTY_NOTICES.md) |
-
-## 许可证与致谢
-
-本仓库原创业务代码使用 [MIT License](LICENSE)。内置的修改版 **PPTist 使用 [AGPL-3.0](frontend/ppt-editor/LICENSE)**，保留其许可、版权及 [修改说明](frontend/ppt-editor/MODIFICATIONS.md)，并提供相应源代码。**整套发行物不能简单视为全部采用 MIT**；部署、修改与再分发时请同时遵守所含组件的许可要求。
-
-感谢 [Pure Admin](https://github.com/pure-admin/pure-admin-thin)、[PPTist](https://github.com/pipipi-pikachu/PPTist)、[Django](https://github.com/django/django)、[pyHanko](https://github.com/MatthiasValvekens/pyHanko) 及其他开源项目。字体、校徽、公章和上传素材具有各自的授权范围，详见 [第三方组件与素材说明](THIRD_PARTY_NOTICES.md)。
 
 <div align="center">
 
@@ -174,7 +167,5 @@ AwardCollection/
 <img src="docs/brand/mark.svg" width="44" alt="AwardCollection 项目图标" />
 
 **让荣誉被妥善记录，让签发更有秩序。**
-
-[报告问题](https://github.com/ScyPolit/AwardCollection/issues) · [提交改进](https://github.com/ScyPolit/AwardCollection/pulls) · [查看源码](https://github.com/ScyPolit/AwardCollection)
 
 </div>

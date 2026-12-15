@@ -3,6 +3,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
+from .numbering import FILENAMES, configuration, format_number, award_fields
+from .numbering_api import allowed_rules
 
 from .models import (
     ApprovalDepartment, AwardBatch, Certificate, Competition, Department,
@@ -66,6 +68,12 @@ class DepartmentSerializer(serializers.ModelSerializer):
 
 
 class CompetitionSerializer(serializers.ModelSerializer):
+    number_rule_name = serializers.CharField(source="number_rule.name", read_only=True, default="全校通用规则")
+    number_rule_version = serializers.CharField(source="number_rule.version", read_only=True, default="1.0")
+    number_rule_status = serializers.CharField(source="number_rule.status", read_only=True, default="published")
+    event_year = serializers.IntegerField(min_value=1900, max_value=9999, required=False)
+    event_session = serializers.IntegerField(min_value=1, max_value=9999, required=False, allow_null=True)
+    filename = serializers.ChoiceField(choices=FILENAMES, allow_blank=True, required=False)
     created_by_name = serializers.CharField(source="created_by.username", read_only=True)
     department_names = serializers.SerializerMethodField()
     collaborator_names = serializers.SerializerMethodField()
@@ -77,11 +85,59 @@ class CompetitionSerializer(serializers.ModelSerializer):
         if request := self.context.get("request"):
             from .scopes import collaborator_options
             self.fields["collaborators"].child_relation.queryset = collaborator_options(request.user)
+            self.fields["number_rule"].queryset = allowed_rules(request.user)
 
     class Meta:
         model = Competition
-        fields = ["id", "name", "award_presets", "active", "created_at", "created_by_name", "departments", "department_names", "collaborators", "collaborator_names"]
+        fields = ["id", "name", "award_presets", "active", "created_at", "created_by_name", "departments", "department_names", "collaborators", "collaborator_names",
+                  "number_rule", "number_rule_name", "number_rule_version", "number_rule_status",
+                  "event_code", "event_year", "event_session", "number_department", "filename"]
         read_only_fields = ["created_at"]
+        validators = []
+
+    def validate(self, attrs):
+        from django.utils import timezone
+        keys = {"number_rule", "event_code", "event_year", "event_session", "number_department", "filename"}
+        if self.instance and not (keys | {"departments"}).intersection(attrs):
+            return attrs
+        if "number_rule" in attrs and not attrs["number_rule"]:
+            raise serializers.ValidationError({"detail": "请选择已发布的编号规则"})
+        if not self.instance and not keys.intersection(attrs):
+            # Old integrations omit numbering entirely. Preserve the school-wide sequence.
+            attrs["number_rule"] = self.fields["number_rule"].queryset.filter(name="全校通用规则", version="1.0").first()
+
+        def value(key, default=None):
+            return attrs.get(key, getattr(self.instance, key, default))
+
+        rule = value("number_rule")
+        if not rule and not self.instance:
+            rule = attrs["number_rule"] = self.fields["number_rule"].queryset.filter(is_default=True).first()
+            if not rule and self.fields["number_rule"].queryset.exists():
+                raise serializers.ValidationError({"detail": "请选择已发布的编号规则"})
+        if rule and keys.intersection(attrs) and not self.fields["number_rule"].queryset.filter(pk=rule.pk).exists():
+            raise serializers.ValidationError({"detail": "该版本当前不可选，请更换编号规则"})
+        departments = attrs.get("departments")
+        ids = {d.pk for d in departments} if departments is not None else set(self.instance.departments.values_list("id", flat=True))
+        department = value("number_department")
+        if rule and (rule.status != "published" or (rule.department_id and rule.department_id not in ids)):
+            raise serializers.ValidationError({"detail": "规则已停用或超出竞赛盖章部门范围"})
+        if rule and rule.department_id and department and rule.department_id != department.pk:
+            raise serializers.ValidationError({"detail": "编号部门必须与规则的适用部门一致"})
+        if department and (department.deleted_at or department.pk not in ids):
+            raise serializers.ValidationError({"detail": "编号部门必须是当前竞赛的拟盖章部门"})
+        attrs["event_year"] = year = value("event_year") or timezone.localdate().year
+        attrs["event_code"] = code = value("event_code", "").upper()
+        if code and Competition.objects.filter(event_year=year, event_code=code).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError({"detail": "该年份的赛事代码已被使用"})
+        try:
+            config = configuration(rule, event=code, year=year, session=value("event_session"),
+                                   department=department.code.upper() if department else "",
+                                   filename=value("filename", ""))
+            for award in config["award_codes"] or [""]:
+                format_number(config, award_fields(config, award), config["start"])
+        except ValueError as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return attrs
 
     def get_department_names(self, obj):
         return list(obj.departments.values_list("name", flat=True))

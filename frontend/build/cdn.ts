@@ -19,7 +19,7 @@ export const cdn = importToCDN({
       var: "VueRouter",
       path: "vue-router.global.min.js"
     },
-    // 项目中没有直接安装vue-demi，但是pinia用到了，所以需要在引入pinia前引入vue-demi（https://github.com/vuejs/pinia/blob/v2/packages/pinia/package.json#L77）
+    // 先加载 vue-demi，再加载依赖它的 Pinia。
     {
       name: "vue-demi",
       var: "VueDemi",

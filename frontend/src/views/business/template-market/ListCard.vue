@@ -1,4 +1,3 @@
-<!-- Adapted from pure-admin/vue-pure-admin ListCard.vue, MIT; pinned source in docs/upstream/pure-admin-card-list. -->
 <script setup lang="ts">
 import type { Template } from "@/api/business";
 import PreparedPreview from "@/components/PreparedPreview.vue";

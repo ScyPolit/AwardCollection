@@ -32,12 +32,12 @@
                 <span class="label">JSON</span>
                 <span class="sub-label">（可编辑模板）</span>
               </FileInput>
-              <FileInput class="import-block" accept=".pptist" @change="files => {
+              <FileInput class="import-block" :accept="TEMPLATE_EXTENSION" @change="files => {
                 importSpecificFile(files)
                 mainMenuVisible = false
               }">
-                <span class="icon"><i-custom:file-pptist /></span>
-                <span class="label">PPTIST</span>
+                <span class="icon"><i-custom:file-template /></span>
+                <span class="label">模板源文件</span>
                 <span class="sub-label">（专属格式）</span>
               </FileInput>
             </div>
@@ -48,10 +48,6 @@
           <PopoverMenuItem class="popover-menu-item" @click="resetSlides(); mainMenuVisible = false"><i-icon-park-outline:refresh class="icon" /> 重置证书页面</PopoverMenuItem>
           <PopoverMenuItem class="popover-menu-item" @click="openMarkupPanel(); mainMenuVisible = false"><i-icon-park-outline:mark class="icon" /> 页面用途标注</PopoverMenuItem>
           <PopoverMenuItem class="popover-menu-item" @click="mainMenuVisible = false; hotkeyDrawerVisible = true"><i-icon-park-outline:command class="icon" /> 快捷操作</PopoverMenuItem>
-          <PopoverMenuItem class="popover-menu-item" @click="goLink('https://github.com/pipipi-pikachu/PPTist/issues')"><i-icon-park-outline:comment class="icon" /> 意见反馈</PopoverMenuItem>
-          <PopoverMenuItem class="popover-menu-item" @click="goLink('https://github.com/pipipi-pikachu/PPTist/blob/master/doc/Q&A.md')"><i-icon-park-outline:helpcenter class="icon" /> 常见问题</PopoverMenuItem>
-          <Divider :margin="10" />
-          <div class="statement">开源编辑器：PPTist · AGPL-3.0<br /><a href="https://github.com/ScyPolit/AwardCollection/tree/main/frontend/ppt-editor" target="_blank" rel="noopener">本系统修改版源代码</a> · <a href="/ppt-editor/LICENSE" target="_blank">许可文本</a></div>
         </template>
         <div class="menu-item"><i-icon-park-outline:hamburger-button class="icon" /></div>
       </Popover>
@@ -100,6 +96,7 @@
 import { nextTick, ref, useTemplateRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMainStore, useSlidesStore } from '@/store'
+import { TEMPLATE_EXTENSION } from '@/configs/templateFormat'
 import useImport from '@/hooks/useImport'
 import useSlideHandler from '@/hooks/useSlideHandler'
 import type { DialogForExportTypes } from '@/types/export'
@@ -135,11 +132,6 @@ const startEditTitle = () => {
 const handleUpdateTitle = () => {
   slidesStore.setTitle(titleValue.value)
   editingTitle.value = false
-}
-
-const goLink = (url: string) => {
-  window.open(url)
-  mainMenuVisible.value = false
 }
 
 const setDialogForExport = (type: DialogForExportTypes) => {
@@ -208,12 +200,6 @@ const openAIPPTDialog = () => {
     font-size: 18px;
     margin-right: 10px;
   }
-}
-.statement {
-  font-size: 12px;
-  color: #999;
-  padding: 8px 10px;
-  font-style: italic;
 }
 .main-menu {
   width: 300px;

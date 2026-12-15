@@ -37,7 +37,7 @@ class DeliveryTests(TestCase):
         return rows
 
     def test_new_number_and_legacy_lookup_without_captcha(self):
-        self.assertRegex(allocate_number(), r'^\d{4}AC\d{8}$')
+        self.assertRegex(allocate_number(), r'^\d{4}USTH\d{8}$')
         self.certificate()
         result = self.client_as().post('/api/v1/verification/query/', {'number':'2026ac00000001'}, format='json')
         self.assertEqual(result.status_code, 200)
@@ -106,6 +106,14 @@ class DeliveryTests(TestCase):
             CertificateFont.objects.create(sha256=char*64,name=name,file='unused.ttf',license_note='已授权',created_by=self.superuser)
         fonts=font_catalog()
         self.assertEqual([item['name'] for item in fonts[:2]],['华文行楷','宋体'])
+        self.assertEqual(fonts[0]['license'], '已授权')
+        builtins = [item for item in fonts if item['builtin']]
+        self.assertTrue(builtins)
+        for item in builtins:
+            self.assertTrue(item['license'])
+            self.assertNotIn('LICENSE-', item['license'])
+            self.assertFalse({'source', 'source_sha256', 'file'} & item.keys())
+            self.assertEqual(item['url'], f"/api/v1/fonts/{item['id']}/file/?v={item['sha256']}")
         ids=[item['id'] for item in reversed(fonts)]
         response=self.client_as(self.superuser).post('/api/v1/fonts/order/',{'ids':ids},format='json')
         self.assertEqual(response.status_code,200)

@@ -68,6 +68,12 @@ export default {
       meta: { icon: "ep/document-checked", title: "证书档案" }
     },
     {
+      path: "/business/number-rules",
+      name: "NumberRules",
+      component: () => import("@/views/business/number-rules.vue"),
+      meta: { icon: "ep/tickets", title: "证书编号规则", roles: ["super"] }
+    },
+    {
       path: "/business/administration",
       name: "Administration",
       component: () => import("@/views/business/administration.vue"),

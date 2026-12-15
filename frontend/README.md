@@ -1,43 +1,19 @@
-<h1>vue-pure-admin精简版（非国际化版本）</h1>
+# 校赛电子证书管理界面
 
-[![license](https://img.shields.io/github/license/pure-admin/vue-pure-admin.svg)](LICENSE)
+管理界面负责账号、竞赛、模板版本、会签和证书档案。模板编辑器在同源子页面中运行，保存和预览由管理界面发起。
 
-**中文** | [English](./README.en-US.md)
+## 本地构建
 
-## 介绍
+在本目录运行以下命令。管理界面使用 pnpm，编辑器使用 npm，两份锁文件分别维护。
 
-精简版是基于 [vue-pure-admin](https://github.com/pure-admin/vue-pure-admin) 提炼出的架子，包含主体功能，更适合实际项目开发，打包后的大小在全局引入 [element-plus](https://element-plus.org) 的情况下仍然低于 `2.3MB`，并且会永久同步完整版的代码。开启 `brotli` 压缩和 `cdn` 替换本地库模式后，打包大小低于 `350kb`
+```sh
+pnpm install --frozen-lockfile
+npm --prefix ppt-editor ci --ignore-scripts
+pnpm typecheck
+npm --prefix ppt-editor run type-check
+pnpm build
+```
 
-## 版本选择
+生产构建会把编辑器和渲染页复制到 `dist/ppt-editor/`。在 Windows 上可使用项目根目录的 Docker Compose 构建 Web 服务。
 
-当前是非国际化版本，如果您需要国际化版本 [请点击](https://github.com/pure-admin/pure-admin-thin/tree/i18n)
-
-## 配套视频
-
-[点我查看 UI 设计](https://www.bilibili.com/video/BV17g411T7rq)  
-[点我查看快速开发教程](https://www.bilibili.com/video/BV1kg411v7QT)
-
-## 配套保姆级文档
-
-[点我查看 vue-pure-admin 文档](https://pure-admin.cn/)  
-[点我查看 @pureadmin/utils 文档](https://pure-admin-utils.netlify.app)
-
-## 高级服务
-
-[点我查看详情](https://pure-admin.cn/pages/service/)
-
-## 预览
-
-[查看预览](https://pure-admin-thin.netlify.app/#/login)
-
-## 维护者
-
-[xiaoxian521](https://github.com/xiaoxian521)
-
-## ⚠️ 注意
-
-精简版不接受任何 `issues` 和 `pr`，如果有问题请到完整版 [issues](https://github.com/pure-admin/vue-pure-admin/issues/new/choose) 去提，谢谢！
-
-## 许可证
-
-[MIT © 2020-present, pure-admin](./LICENSE)
+本地开发时分别运行 `pnpm dev` 和 `npm --prefix ppt-editor run dev`。管理界面代理 `/ppt-editor/` 到 18850 端口，代理 `/api/` 到 8000 端口。详见[编辑器说明](ppt-editor/README.md)。

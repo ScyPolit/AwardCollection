@@ -13,8 +13,10 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from awards.models import AwardBatch, Certificate, DepartmentMembership, GenerationTask, Notification, AuditEvent
 from awards.renderer import render_certificate_payload, image_from_pdf
-from awards.services import allocate_number, claim_task
+from awards.services import claim_task
+from awards.numbering import prepare_certificates
 from awards.fonts import font_file
+from awards.template_format import PRESENTATION_ENGINE
 
 from awards.render_jobs import init_render_process, render_job, close_render_process
 
@@ -26,7 +28,7 @@ def render_concurrency(template):
         requested = min(requested, max(1, (limit - 400*1024**2) // (400*1024**2)))
     except (OSError, ValueError):
         pass
-    return min(requested, 2) if template.get('engine') == 'pptist' else requested
+    return min(requested, 2) if template.get('engine') == PRESENTATION_ENGINE else requested
 
 
 def process_task(task):
@@ -45,13 +47,14 @@ def process_task(task):
     seals = [{'department_id': item.department_id, 'seal_version_id': item.seal_version_id, 'image': item.seal_version.image.path} for item in requirements]
     template = snapshot.get('template') or task.version.template_version.canvas
     font_ids = {'hei'} | {layer.get('fontFamily') or 'hei' for layer in template.get('layers', []) if layer.get('type') == 'text'}
-    if template.get('engine') == 'pptist':
+    if template.get('engine') == PRESENTATION_ENGINE:
         from awards.presentation import presentation_fonts
         font_ids |= presentation_fonts(template)
     fonts = {key: str(font_file(key)) for key in font_ids}
     make_image = 'png' in task.version.output_formats
     attempt = Path(settings.MEDIA_ROOT) / 'temporary' / 'generation' / str(task.pk) / str(token)
     attempt.mkdir(parents=True, exist_ok=True)
+    prepare_certificates(task)
     certs = Certificate.objects.filter(award__version_id=task.version_id).exclude(pdf='')
     if make_image:
         certs = certs.exclude(image='')
@@ -60,11 +63,8 @@ def process_task(task):
     final_root.mkdir(parents=True, exist_ok=True)
 
     def jobs():
-        for award in task.version.awards.order_by('source_row').iterator(chunk_size=16):
-            with transaction.atomic():
-                certificate = Certificate.objects.select_for_update().filter(award=award).first()
-                if certificate is None:
-                    certificate = Certificate.objects.create(award=award, number=allocate_number())
+        for award in task.version.awards.select_related("certificate").order_by('source_row').iterator(chunk_size=16):
+            certificate = award.certificate
             existing_pdf = None
             if certificate.pdf:
                 if not certificate.pdf.storage.exists(certificate.pdf.name) or file_digest(certificate.pdf.path) != certificate.pdf_sha256:

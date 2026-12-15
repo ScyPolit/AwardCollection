@@ -1,6 +1,7 @@
 import uuid
 from django.conf import settings
 from django.db import models
+from .template_format import PRESENTATION_ENGINE
 
 
 class TimeStampedModel(models.Model):
@@ -53,6 +54,27 @@ class LoginProtection(models.Model):
     locked_until = models.DateTimeField(null=True, blank=True)
 
 
+class NumberRule(TimeStampedModel):
+    name = models.CharField(max_length=64)
+    version = models.CharField(max_length=12)
+    pattern = models.CharField(max_length=160)
+    reset = models.CharField(max_length=16)
+    start = models.PositiveBigIntegerField(default=1)
+    year_source = models.CharField(max_length=12, default="event")
+    award_codes = models.JSONField(default=dict, blank=True)
+    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT)
+    filename = models.CharField(max_length=24, default="number")
+    status = models.CharField(max_length=12, default="draft")
+    selectable = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["name", "version"], name="uniq_rule_version"),
+            models.UniqueConstraint(fields=["is_default"], condition=models.Q(is_default=True), name="one_default_rule"),
+        ]
+
+
 class Competition(ManagedModel):
     name = models.CharField(max_length=240)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_competitions")
@@ -60,6 +82,17 @@ class Competition(ManagedModel):
     departments = models.ManyToManyField(Department, related_name="competitions")
     award_presets = models.JSONField(default=list, blank=True)
     active = models.BooleanField(default=True)
+    number_rule = models.ForeignKey(NumberRule, null=True, blank=True, on_delete=models.PROTECT)
+    event_code = models.CharField(max_length=16, blank=True, default="")
+    event_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    event_session = models.PositiveSmallIntegerField(null=True, blank=True)
+    number_department = models.ForeignKey(Department, related_name="+", null=True, blank=True, on_delete=models.PROTECT)
+    filename = models.CharField(max_length=24, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["event_year", "event_code"], condition=~models.Q(event_code=""), name="uniq_event_code_per_year"),
+        ]
 
 
 class Template(ManagedModel):
@@ -85,11 +118,11 @@ class TemplateVersion(TimeStampedModel):
         fields = kwargs.get("update_fields")
         if fields is None or "canvas" in fields:
             canvas = self.canvas
-            native = canvas.get("engine") == "pptist"
+            native = canvas.get("engine") == PRESENTATION_ENGINE
             slides = canvas.get("presentation", {}).get("slides", [])
             index = canvas.get("slideIndex", 0)
             elements = slides[index].get("elements", []) if native and 0 <= index < len(slides) else canvas.get("layers", [])
-            self.summary = {"engine": "pptist" if native else "legacy", "page": canvas.get("page", {"width": 842, "height": 595}), "element_count": len(elements)}
+            self.summary = {"engine": PRESENTATION_ENGINE if native else "legacy", "page": canvas.get("page", {"width": 842, "height": 595}), "element_count": len(elements)}
             if fields is not None:
                 kwargs["update_fields"] = set(fields) | {"summary"}
         super().save(*args, **kwargs)
@@ -220,6 +253,7 @@ class Certificate(ManagedModel):
         VOID = "void", "已作废"
 
     number = models.CharField(max_length=32, unique=True)
+    download_stem = models.CharField(max_length=180, blank=True, default="")
     award = models.OneToOneField(TeamAward, on_delete=models.PROTECT, related_name="certificate")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
     pdf = models.FileField(upload_to="protected/certificates/%Y", blank=True)
@@ -228,6 +262,14 @@ class Certificate(ManagedModel):
     image_sha256 = models.CharField(max_length=64, blank=True, db_default="")
     published_at = models.DateTimeField(null=True)
     notes = models.TextField(blank=True, db_default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                models.functions.Upper(models.functions.Replace("number", models.Value("-"), models.Value(""))),
+                name="uniq_certificate_compact",
+            ),
+        ]
 
 
 class PreparedFile(TimeStampedModel):
@@ -305,8 +347,12 @@ class Notification(TimeStampedModel):
 
 
 class CertificateSequence(models.Model):
-    year = models.PositiveIntegerField(unique=True)
+    year = models.PositiveIntegerField()
+    scope = models.CharField(max_length=120, default="school")
     next_value = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["year", "scope"], name="uniq_sequence_scope")]
 
 
 class SystemSetting(models.Model):
